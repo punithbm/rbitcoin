@@ -1,14 +1,14 @@
 {
   "new_base": "8e62e4ce4d60c30abc851cb0893e4b80149ac9e4",
-  "new_skip": 9688,
-  "old_index": 879,
-  "old_name": "crates/rbitcoin-consensus/src/signet.rs:175:36: replace + with * in next_script_op",
+  "new_skip": 10135,
+  "old_index": 1833,
+  "old_name": "crates/rbitcoin-consensus/src/script/core_script.rs:25:18: replace >= with < in assemble_script",
   "new_cap_used": true,
-  "run_id": "47627067462",
+  "run_id": "47786032932",
   "new_len": 19001,
-  "new_remaining": 9313,
+  "new_remaining": 8866,
   "old_len": 25299,
-  "old_remaining": 24120,
-  "completed_new": 0,
-  "completed_old": 1179
+  "old_remaining": 24345,
+  "completed_new": 447,
+  "completed_old": 954
 }
