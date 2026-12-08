@@ -5292,3 +5292,48 @@ MISSED   crates/rbitcoin-ibd/src/ibd/dial.rs:115:44: replace && with || in relat
 MISSED   crates/rbitcoin-ibd/src/ibd/dial.rs:115:57: replace < with <= in relative_slow_pick in 2s build + 13s test
 MISSED   crates/rbitcoin-ibd/src/ibd/dial.rs:192:36: replace < with <= in global_first_block_ms in 2s build + 14s test
 MISSED   crates/rbitcoin-ibd/src/ibd/dial.rs:292:19: replace || with && in dial_batch in 3s build + 14s test
+# 48048772305 2 21fe86c0db0f5fdce5baea18ef31c080eaa2bf81
+MISSED   crates/rbitcoin-ibd/src/ibd/dial.rs:672:18: replace > with >= in dial_blocked_addrs in 99s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/dial.rs:898:21: replace || with && in disconnect_stalled_block_peers_at in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/dial.rs:1048:22: replace < with == in disconnect_relative_slow_block_peers_at in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/dial.rs:1048:22: replace < with <= in disconnect_relative_slow_block_peers_at in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/dial.rs:1058:55: replace && with || in disconnect_relative_slow_block_peers_at in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/dial.rs:1066:29: replace == with != in disconnect_relative_slow_block_peers_at in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/dial.rs:1071:27: replace > with == in disconnect_relative_slow_block_peers_at in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/dial.rs:1082:53: replace == with != in disconnect_relative_slow_block_peers_at in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:107:30: replace >= with < in drain_ready_peer_and_body_events in 99s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:129:44: replace && with || in drain_ready_peer_and_body_events in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:129:18: replace < with <= in drain_ready_peer_and_body_events in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:129:65: replace < with <= in drain_ready_peer_and_body_events in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:136:24: replace += with *= in drain_ready_peer_and_body_events in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:205:9: replace || with && in try_enqueue_ordered_header in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:204:9: replace || with && in try_enqueue_ordered_header in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:204:33: replace == with != in try_enqueue_ordered_header in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:205:27: replace == with != in try_enqueue_ordered_header in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:206:50: delete ! in try_enqueue_ordered_header in 3s build + 28s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:216:69: replace > with < in try_enqueue_ordered_header in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:281:27: replace || with && in ensure_accepted_prefix in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:877:17: replace || with && in plan_linked in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:1159:35: replace && with || in answer_probe in 3s build + 28s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:1232:21: replace match guard headers.is_empty() with false in answer_probe in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:1417:14: replace > with == in log_learned_addrs in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:1691:29: replace && with || in finish_deferred_archived_clear in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:1839:73: replace && with || in evict_off_path_suffix in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:1839:12: delete ! in evict_off_path_suffix in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:2235:39: replace == with != in apply_consensus_invalid_reject in 99s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:2247:12: delete ! in apply_consensus_invalid_reject in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:2257:60: replace && with || in apply_consensus_invalid_reject in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:2257:13: delete ! in apply_consensus_invalid_reject in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:2257:63: delete ! in apply_consensus_invalid_reject in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/events/mod.rs:2259:20: replace || with && in apply_consensus_invalid_reject in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:308:9: replace HeaderWalk::has_checkpoints -> bool with false in 98s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:628:41: delete ! in log_status in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:801:13: delete field matched from struct Self expression in WitnessLead::retire in 2s build + 16s test
+MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:818:9: replace || with && in probe_unprobed_peer in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:819:56: replace < with <= in probe_unprobed_peer in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:827:37: replace > with >= in probe_unprobed_peer in 3s build + 26s test
+MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:892:29: replace == with != in forget_walk_peer in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:1001:12: delete ! in apply_split_confirms in 3s build + 27s test
+MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:801:13: delete field matched from struct Self expression in WitnessLead::retire in 2s build + 16s test
+MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:1221:32: replace == with != in refuse_invalid_linked in 2s build + 15s test
+MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:1744:37: replace && with || in advance_tip in 2s build + 16s test
