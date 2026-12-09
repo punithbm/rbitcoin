@@ -5392,3 +5392,25 @@ MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:815:13: delete field matched
 MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:3728:55: replace && with || in ensure_reserved in 72s build + 22s test
 MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:3802:26: replace == with != in confirmed_chain_tail in 3s build + 22s test
 MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:815:13: delete field matched from struct Self expression in WitnessLead::retire in 2s build + 11s test
+# 48297473828 2 c0bf53de45c38e18fccb01bdfffbbe0693fdc786
+MISSED   crates/rbitcoin-ibd/src/ibd/header_walk.rs:815:13: delete field matched from struct Self expression in WitnessLead::retire in 2s build + 11s test
+MISSED   crates/rbitcoin-ibd/src/ibd/peer_io.rs:181:5: replace solicit_track -> (Arc<Mutex<super::state::BlockHashSet>>, Arc<AtomicU64>, Arc<AtomicU64>,) with (Arc::new(Mutex::new(Default::default())), Arc::new(Default::default()), Arc::new(Default::default())) in 72s build + 20s test
+MISSED   crates/rbitcoin-ibd/src/ibd/perf_log.rs:747:5: replace read_platform_rss -> ProcessRss with Default::default() in 73s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/perf_log.rs:764:5: replace read_platform_rss -> ProcessRss with Default::default() in 3s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/perf_log.rs:776:5: replace fill_rss_from_rusage with () in 3s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/perf_log.rs:786:11: replace == with != in fill_rss_from_rusage in 3s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/perf_log.rs:787:44: replace / with % in fill_rss_from_rusage in 2s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/perf_log.rs:787:44: replace / with * in fill_rss_from_rusage in 2s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/perf_log.rs:853:8: replace / with % in ns_ms in 2s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/perf_log.rs:853:8: replace / with * in ns_ms in 2s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/progress.rs:594:30: replace && with || in log_progress_tick in 71s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/reorg.rs:61:41: replace != with == in IbdReorgState::hold_body in 73s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/reorg.rs:514:34: replace == with != in extend_valid_header_tip in 2s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/status.rs:137:9: replace LoopSample::assign_ms -> u64 with 1 in 75s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/status.rs:140:9: replace LoopSample::drain_ms -> u64 with 0 in 3s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/status.rs:140:9: replace LoopSample::drain_ms -> u64 with 1 in 3s build + 21s test
+MISSED   crates/rbitcoin-ibd/src/ibd/status.rs:143:9: replace LoopSample::status_scan_ms -> u64 with 0 in 3s build + 21s test
+MISSED   crates/rbitcoin-mempool/src/accept.rs:332:18: delete ! in trust_script_reason in 95s build + 67s test
+MISSED   crates/rbitcoin-mempool/src/accept.rs:1282:80: replace > with == in ActiveMempool::maybe_compact in 9s build + 67s test
+MISSED   crates/rbitcoin-mempool/src/fee_est.rs:156:19: replace > with >= in first_bucket_above in 8s build + 66s test
+MISSED   crates/rbitcoin-mempool/src/store.rs:334:9: replace Mempool::clear_dirty with () in 93s build + 66s test
