@@ -1,14 +1,14 @@
 {
   "new_base": "8e62e4ce4d60c30abc851cb0893e4b80149ac9e4",
-  "new_skip": 10369,
-  "old_index": 4254,
-  "old_name": "crates/rbitcoin-ibd/src/ibd/header_walk.rs:1908:30: replace <= with > in promote_challenger",
+  "new_skip": 10587,
+  "old_index": 4656,
+  "old_name": "crates/rbitcoin-ibd/src/ibd/header_walk.rs:4533:48: replace + with * in parse_adopt",
   "new_cap_used": true,
-  "run_id": "48048772305",
-  "new_len": 19093,
-  "new_remaining": 8724,
-  "old_len": 25289,
-  "old_remaining": 24602,
-  "completed_new": 0,
-  "completed_old": 687
+  "run_id": "48297473828",
+  "new_len": 19306,
+  "new_remaining": 8719,
+  "old_len": 24747,
+  "old_remaining": 24345,
+  "completed_new": 218,
+  "completed_old": 402
 }
