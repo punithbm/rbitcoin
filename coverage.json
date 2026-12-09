@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "label": "coverage",
-  "message": "93.08%",
+  "message": "93.09%",
   "color": "brightgreen",
-  "pct": 93.08,
-  "lh": 141942,
+  "pct": 93.09,
+  "lh": 141947,
   "lf": 152490,
   "gate": 92,
   "scope": "production",
-  "sha": "0b17ba44e48c",
+  "sha": "34af34681170",
   "date": "2026-12-09",
   "crates": [
     {
@@ -25,9 +25,9 @@
     },
     {
       "name": "rbitcoin-electrum",
-      "lh": 4014,
+      "lh": 4013,
       "lf": 4305,
-      "pct": 93.24
+      "pct": 93.22
     },
     {
       "name": "rbitcoin-esplora",
@@ -37,15 +37,15 @@
     },
     {
       "name": "rbitcoin-ibd",
-      "lh": 15752,
+      "lh": 15750,
       "lf": 16756,
-      "pct": 94.01
+      "pct": 94.0
     },
     {
       "name": "rbitcoin-log",
-      "lh": 526,
+      "lh": 527,
       "lf": 542,
-      "pct": 97.05
+      "pct": 97.23
     },
     {
       "name": "rbitcoin-mempool",
@@ -55,7 +55,7 @@
     },
     {
       "name": "rbitcoin-net",
-      "lh": 31385,
+      "lh": 31383,
       "lf": 33207,
       "pct": 94.51
     },
@@ -85,9 +85,9 @@
     },
     {
       "name": "rbitcoin-store",
-      "lh": 33869,
+      "lh": 33878,
       "lf": 37223,
-      "pct": 90.99
+      "pct": 91.01
     },
     {
       "name": "rbitcoin-sv2",
