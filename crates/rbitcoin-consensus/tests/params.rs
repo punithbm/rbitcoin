@@ -492,3 +492,38 @@ fn p2mr_regtest_only_and_overlay_moves_it() {
     assert!(!flags_at(&p, 199));
     assert!(flags_at(&p, 200));
 }
+
+/// surge-pqnet: a custom signet runs P2MR and OP_CHECKSHRINCS from height 1.
+/// The public signet, even when built through `custom_signet` with its own
+/// challenge, stays off.
+#[test]
+fn p2mr_and_checkshrincs_on_custom_signet_only() {
+    use rbitcoin_consensus::block::ScriptVerifyFlags;
+    use rbitcoin_consensus::{Milestone, ValidationContext};
+    use rbitcoin_primitives::Height;
+
+    let flags_at = |p: &ChainParams, h: u32| {
+        ScriptVerifyFlags::consensus_at(
+            &ValidationContext::at(p, Height(h), Milestone::NONE),
+            &[0; 32],
+            true,
+        )
+    };
+    let public =
+        ChainParams::custom_signet(rbitcoin_consensus::signet::default_signet_challenge(), 600)
+            .unwrap();
+    assert!(!public.is_custom_signet());
+    assert_eq!(public.p2mr_height(), u32::MAX);
+    assert!(!public.checkshrincs_active());
+    assert!(!ChainParams::signet().checkshrincs_active());
+
+    let op_true = ScriptBuf::from_bytes(vec![0x51]);
+    let custom = ChainParams::custom_signet(op_true, 30).unwrap();
+    assert!(custom.is_custom_signet());
+    assert_eq!(custom.p2mr_height(), 1);
+    assert!(custom.checkshrincs_active());
+    assert!(!flags_at(&custom, 0).p2mr_active);
+    let f = flags_at(&custom, 1);
+    assert!(f.p2mr_active);
+    assert!(f.checkshrincs_active);
+}

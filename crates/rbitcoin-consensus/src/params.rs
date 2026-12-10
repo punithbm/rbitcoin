@@ -640,8 +640,18 @@ impl ChainParams {
 
     /// bip-checkshrincs (draft) active? The reference branch of Core deploys
     /// it with version bits, always active on regtest and never elsewhere.
+    /// surge-pqnet: also on a custom signet, never on the public one.
     pub fn checkshrincs_active(&self) -> bool {
-        self.network == Network::Regtest
+        self.network == Network::Regtest || self.is_custom_signet()
+    }
+
+    /// A signet with its own challenge rather than the public signet's.
+    pub fn is_custom_signet(&self) -> bool {
+        self.network == Network::Signet
+            && self
+                .signet_challenge
+                .as_ref()
+                .is_some_and(|c| *c != crate::signet::default_signet_challenge())
     }
 
     /// BIP 360 P2MR (draft) active?
@@ -658,6 +668,8 @@ impl ChainParams {
         }
         match self.network {
             Network::Regtest => 1,
+            // surge-pqnet: a custom signet runs the drafts from height 1.
+            Network::Signet if self.is_custom_signet() => 1,
             Network::Bitcoin | Network::Testnet | Network::Signet | Network::Testnet4 => u32::MAX,
         }
     }
