@@ -933,6 +933,8 @@ pub struct ScriptVerifyFlags {
     pub p2mr_active: bool,
     /// bip-checkshrincs (draft): OP_CHECKSHRINCS* in tapscript.
     pub checkshrincs_active: bool,
+    /// surge-pqnet OP_CHECKSIGP521* in tapscript, from its own height.
+    pub p521_active: bool,
     pub minimal_if: bool,
     pub nullfail: bool,
     pub low_s: bool,
@@ -965,6 +967,7 @@ impl ScriptVerifyFlags {
             taproot_active,
             p2mr_active: false,
             checkshrincs_active: false,
+            p521_active: false,
             minimal_if: false,
             nullfail: false,
             low_s: false,
@@ -993,6 +996,7 @@ impl ScriptVerifyFlags {
         flags.const_scriptcode = true;
         flags.p2mr_active = true;
         flags.checkshrincs_active = true;
+        flags.p521_active = true;
         flags
     }
 
@@ -1017,6 +1021,7 @@ impl ScriptVerifyFlags {
             taproot_active,
             p2mr_active: ctx.params.p2mr_active_at(h),
             checkshrincs_active: ctx.params.checkshrincs_active(),
+            p521_active: ctx.params.p521_active_at(h),
             minimal_if: false,
             nullfail: false,
             low_s: false,

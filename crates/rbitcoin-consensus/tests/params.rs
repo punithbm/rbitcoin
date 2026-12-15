@@ -527,3 +527,19 @@ fn p2mr_and_checkshrincs_on_custom_signet_only() {
     assert!(f.p2mr_active);
     assert!(f.checkshrincs_active);
 }
+
+/// surge-pqnet OP_CHECKSIGP521: regtest from height 1, a custom signet only
+/// from its activation height, never on the public signet or mainnet.
+#[test]
+fn p521_activation_heights() {
+    use rbitcoin_consensus::params::P521_CUSTOM_SIGNET_HEIGHT as H;
+    let challenge = ScriptBuf::from_bytes(vec![0x51]);
+    let custom = ChainParams::custom_signet(challenge, 60).unwrap();
+    assert!(!custom.p521_active_at(1));
+    assert!(!custom.p521_active_at(H - 1));
+    assert!(custom.p521_active_at(H));
+    assert!(ChainParams::regtest().p521_active_at(1));
+    assert!(!ChainParams::regtest().p521_active_at(0));
+    assert!(!ChainParams::signet().p521_active_at(u32::MAX));
+    assert!(!ChainParams::mainnet().p521_active_at(u32::MAX));
+}

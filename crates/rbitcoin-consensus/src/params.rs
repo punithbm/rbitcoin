@@ -79,6 +79,9 @@ pub struct ChainParams {
     pub testnet5: bool,
 }
 
+/// First custom-signet height that enforces OP_CHECKSIGP521 (surge-pqnet).
+pub const P521_CUSTOM_SIGNET_HEIGHT: u32 = 10_000;
+
 impl ChainParams {
     pub fn for_network(network: rbitcoin_primitives::Network) -> Self {
         match network {
@@ -652,6 +655,18 @@ impl ChainParams {
                 .signet_challenge
                 .as_ref()
                 .is_some_and(|c| *c != crate::signet::default_signet_challenge())
+    }
+
+    /// surge-pqnet OP_CHECKSIGP521 active at `height`? Regtest from height 1.
+    /// A custom signet from [`P521_CUSTOM_SIGNET_HEIGHT`]: the surge-pqnet
+    /// chain was past 7,900 blocks when it was added, and its earlier blocks
+    /// were validated with 0xd5..0xd7 as OP_SUCCESSx. Never elsewhere.
+    pub fn p521_active_at(&self, height: u32) -> bool {
+        match self.network {
+            Network::Regtest => height >= 1,
+            Network::Signet if self.is_custom_signet() => height >= P521_CUSTOM_SIGNET_HEIGHT,
+            _ => false,
+        }
     }
 
     /// BIP 360 P2MR (draft) active?

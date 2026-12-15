@@ -72,8 +72,12 @@ pub const SHRINCS_KEY_VERSION: u8 = 0x03;
 #[doc(hidden)]
 pub const SHRINCS_CONTEXT: &[u8] = b"bitcoin/tapscript";
 /// surge-pqnet P-521 Schnorr: validation weight of one non-empty signature,
-/// twice a BIP340 sigop for twice the signature bytes. Verifying costs far
-/// more than twice; a draft value.
+/// twice a BIP340 sigop for twice the signature bytes. Verifying measured
+/// about 30x a BIP340 verify (1.1 ms against 37 us, p521 0.13 on arm64), so
+/// this underprices CPU: one P-521 signature per 50 witness bytes is about
+/// 15x the worst case BIP342 allows. Acceptable on a demo signet with one
+/// block signer; pricing it at ~1500 makes a leaf unspendable without
+/// padding the witness. A draft value.
 #[doc(hidden)]
 pub const P521_VALIDATION_WEIGHT: i64 = 100;
 /// surge-pqnet P-521 Schnorr: the BIP342 `key_version` of its message.
@@ -356,7 +360,7 @@ pub const OP_CHECKSHRINCSVERIFY: u8 = 0xd3;
 pub const OP_CHECKSHRINCSADD: u8 = 0xd4;
 
 /// OP_CHECKSIGP521, OP_CHECKSIGP521VERIFY and OP_CHECKSIGP521ADD (surge-pqnet,
-/// not a BIP): OP_SUCCESS213..215 wherever CHECKSHRINCS is off.
+/// not a BIP): OP_SUCCESS213..215 until `ChainParams::p521_active_at`.
 #[doc(hidden)]
 pub const OP_CHECKSIGP521: u8 = 0xd5;
 #[doc(hidden)]
@@ -383,7 +387,7 @@ pub enum TapscriptScan {
 /// OP_CHECKSHRINCS* are opcodes, not OP_SUCCESSx. This stays a separate walk:
 /// an `OP_SUCCESS` after a prefix that would blow a limit is still valid, and
 /// those limits must not run.
-pub fn tapscript_scan(script: &Script, checkshrincs: bool) -> TapscriptScan {
+pub fn tapscript_scan(script: &Script, checkshrincs: bool, checkp521: bool) -> TapscriptScan {
     let mut large_elements = false;
     let bytes = script.as_bytes();
     let mut i = 0usize;
@@ -421,7 +425,7 @@ pub fn tapscript_scan(script: &Script, checkshrincs: bool) -> TapscriptScan {
                 large_elements = true;
                 i += 1;
             }
-            OP_CHECKSIGP521..=OP_CHECKSIGP521ADD if checkshrincs => {
+            OP_CHECKSIGP521..=OP_CHECKSIGP521ADD if checkp521 => {
                 i += 1;
             }
             _ => {
@@ -495,6 +499,8 @@ pub struct EvalContext<'a> {
     /// bip-checkshrincs: OP_CHECKSHRINCS* run in tapscript, and a 49-byte
     /// key fails OP_CHECKSIG*.
     pub checkshrincs: bool,
+    /// surge-pqnet: OP_CHECKSIGP521* run in tapscript.
+    pub checkp521: bool,
 }
 
 /// Placeholder row for a base sighash. Legacy `CHECKSIG` hashes through
@@ -616,6 +622,7 @@ impl<'a> EvalContext<'a> {
             )),
             tapscript: None,
             checkshrincs: false,
+            checkp521: false,
         }
     }
 
@@ -636,6 +643,7 @@ impl<'a> EvalContext<'a> {
         self.witness_pubkeytype = job.witness_pubkeytype;
         self.const_scriptcode = job.const_scriptcode;
         self.checkshrincs = job.checkshrincs_active;
+        self.checkp521 = job.p521_active;
         if job.const_scriptcode {
             job.legacy_budget.arm();
             self.shared_legacy_budget = Some(&job.legacy_budget);
@@ -802,7 +810,9 @@ pub fn eval_script(
     // BIP342: OP_SUCCESSx anywhere in tapscript → unconditional success *before*
     // size / stack limits (even unparseable tails pass).
     if ctx.sig_version == SigVersion::TapScript {
-        let TapscriptScan::Run { large_elements } = tapscript_scan(script, ctx.checkshrincs) else {
+        let TapscriptScan::Run { large_elements } =
+            tapscript_scan(script, ctx.checkshrincs, ctx.checkp521)
+        else {
             return Ok(false);
         };
         if stack.len() > MAX_STACK_SIZE {
@@ -1272,7 +1282,7 @@ pub fn eval_script(
                         op_sigadd(stack, altstack.len(), ctx, shrincs_sig_result)?;
                     }
                     OP_CHECKSIGP521 | OP_CHECKSIGP521VERIFY
-                        if ctx.sig_version == SigVersion::TapScript && ctx.checkshrincs =>
+                        if ctx.sig_version == SigVersion::TapScript && ctx.checkp521 =>
                     {
                         let pubkey = pop(stack)?;
                         let sig = pop(stack)?;
@@ -1282,7 +1292,7 @@ pub fn eval_script(
                         push_sig_result(stack, altstack.len(), result, verify)?;
                     }
                     OP_CHECKSIGP521ADD
-                        if ctx.sig_version == SigVersion::TapScript && ctx.checkshrincs =>
+                        if ctx.sig_version == SigVersion::TapScript && ctx.checkp521 =>
                     {
                         op_sigadd(stack, altstack.len(), ctx, p521_sig_result)?;
                     }
