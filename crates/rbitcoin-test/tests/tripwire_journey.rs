@@ -28,10 +28,31 @@ fn p2mr(leaf: &ScriptBuf) -> ScriptBuf {
     ScriptBuf::from_bytes(spk)
 }
 
-/// `OP_TRIPSIG <0xdead> OP_EQUAL`: true only when the element under it has a
-/// tripped length.
-fn probe_leaf() -> ScriptBuf {
-    ScriptBuf::from_bytes(vec![OP_TRIPSIG, 0x02, 0xde, 0xad, 0x87])
+const OP_CHECKSIG: u8 = 0xac;
+const OP_NOT: u8 = 0x91;
+
+/// A user's key, not a tripwire's.
+fn user_key() -> Keypair {
+    Keypair::from_secret_key(
+        &Secp256k1::new(),
+        &SecretKey::from_slice(&[7u8; 32]).unwrap(),
+    )
+}
+
+/// `<user key> OP_TRIPSIG OP_CHECKSIG`: a signature spends it only while
+/// length 32 has not tripped.
+fn user_leaf() -> ScriptBuf {
+    let mut script = vec![0x20];
+    script.extend_from_slice(&user_key().x_only_public_key().0.serialize());
+    script.extend_from_slice(&[OP_TRIPSIG, OP_CHECKSIG]);
+    ScriptBuf::from_bytes(script)
+}
+
+/// [`user_leaf`] then `OP_NOT`: an empty signature spends it, tripped or not.
+fn either_leaf() -> ScriptBuf {
+    let mut script = user_leaf().into_bytes();
+    script.push(OP_NOT);
+    ScriptBuf::from_bytes(script)
 }
 
 fn spend(prev: OutPoint, witness: Witness) -> Transaction {
@@ -51,10 +72,31 @@ fn spend(prev: OutPoint, witness: Witness) -> Transaction {
     }
 }
 
-/// Spends probe output `vout` of `fund` with an element of `len` bytes.
-fn probe_spend(fund: Txid, vout: u32, len: usize) -> Transaction {
-    let w = Witness::from_slice(&[vec![1u8; len], probe_leaf().into_bytes(), vec![0xc1]]);
-    spend(OutPoint::new(fund, vout), w)
+/// Spends `prev`, a P2MR output of [`user_leaf`] worth `spent`, with the
+/// user's signature, paying 0.1 BTC in fees.
+fn user_spend(prev: OutPoint, spent: &TxOut) -> Transaction {
+    let leaf = user_leaf();
+    let mut tx = spend(prev, Witness::new());
+    tx.output[0].value = spent.value - Amount::from_sat(10_000_000);
+    let sighash = SighashCache::new(&tx)
+        .taproot_script_spend_signature_hash(
+            0,
+            &Prevouts::All(std::slice::from_ref(spent)),
+            TapLeafHash::from_script(&leaf, LeafVersion::TapScript),
+            TapSighashType::Default,
+        )
+        .unwrap();
+    let sig = Secp256k1::new()
+        .sign_schnorr_no_aux_rand(&Message::from_digest(sighash.to_byte_array()), &user_key());
+    tx.input[0].witness =
+        Witness::from_slice(&[sig.as_ref().to_vec(), leaf.into_bytes(), vec![0xc1]]);
+    tx
+}
+
+/// Spends `prev`, a P2MR output of [`either_leaf`], with an empty signature.
+fn either_spend(prev: OutPoint) -> Transaction {
+    let w = Witness::from_slice(&[vec![], either_leaf().into_bytes(), vec![0xc1]]);
+    spend(prev, w)
 }
 
 struct Chain {
@@ -112,7 +154,8 @@ fn a_trip_takes_effect_in_the_next_block_and_survives_restart() {
     );
     let tripwire_spk = p2mr(&trip_leaf);
 
-    // Fund a P2MR output of the tripwire leaf and three probes from the height-2 coinbase.
+    // Fund a P2MR output of the tripwire leaf and three of the user's leaf
+    // from the height-2 coinbase.
     let cb2 = mature.blocks[2].txdata[0].compute_txid();
     let mut fund = spend(OutPoint::new(cb2, 0), Witness::new());
     fund.output = vec![TxOut {
@@ -122,16 +165,13 @@ fn a_trip_takes_effect_in_the_next_block_and_survives_restart() {
     for _ in 0..3 {
         fund.output.push(TxOut {
             value: Amount::from_sat(100_000_000),
-            script_pubkey: p2mr(&probe_leaf()),
+            script_pubkey: p2mr(&user_leaf()),
         });
     }
     let fund_id = fund.compute_txid();
+    let user = |vout: u32| user_spend(OutPoint::new(fund_id, vout), &fund.output[vout as usize]);
     let b = chain.block(vec![fund.clone()]);
     assert!(chain.connect(&q, &params, &b));
-    assert!(
-        !chain.connect(&q, &params, &chain.block(vec![probe_spend(fund_id, 1, 32)])),
-        "nothing is tripped yet"
-    );
 
     // Trip length 32.
     let mut trip = spend(OutPoint::new(fund_id, 0), Witness::new());
@@ -150,16 +190,21 @@ fn a_trip_takes_effect_in_the_next_block_and_survives_restart() {
         trip_leaf.clone().into_bytes(),
         vec![0xc1],
     ]);
+    // A block whose other spend fails still records its trip.
+    let mut bad = user(2);
+    let mut sig = bad.input[0].witness.to_vec();
+    sig[0][0] ^= 1;
+    bad.input[0].witness = Witness::from_slice(&sig);
+    assert!(!chain.connect(&q, &params, &chain.block(vec![trip.clone(), bad])));
+    let trip_block = chain.block(vec![trip, user(1)]);
     assert!(
-        !chain.connect(
-            &q,
-            &params,
-            &chain.block(vec![trip.clone(), probe_spend(fund_id, 1, 32)])
-        ),
+        chain.connect(&q, &params, &trip_block),
         "a trip takes effect from the next block"
     );
-    let trip_block = chain.block(vec![trip]);
-    assert!(chain.connect(&q, &params, &trip_block));
+    assert!(
+        !chain.connect(&q, &params, &chain.block(vec![user(2)])),
+        "32 is tripped"
+    );
     let store_dir = q.store.path().to_path_buf();
     // The rejected block above has a record too: assembly records a trip
     // before the block's other checks, and a record counts only for the
@@ -216,11 +261,14 @@ fn a_trip_takes_effect_in_the_next_block_and_survives_restart() {
     let q = Query::open_or_create_tiny(td.store_path()).unwrap();
     assert_eq!(read_trips(&store_dir).unwrap(), recs);
 
-    assert!(
-        !chain.connect(&q, &params, &chain.block(vec![probe_spend(fund_id, 2, 48)])),
+    assert_eq!(
+        q.tripwire_tripped_after(&chain.tip.to_byte_array(), chain.height)
+            .unwrap(),
+        TRIPPED_SIG32,
         "the forged record trips nothing"
     );
-    assert!(chain.connect(&q, &params, &chain.block(vec![probe_spend(fund_id, 1, 32)])));
+    assert!(!chain.connect(&q, &params, &chain.block(vec![user(3)])));
+    assert!(chain.connect(&q, &params, &chain.block(vec![])));
     assert_eq!(read_trips(&store_dir).unwrap(), recs);
 }
 
@@ -240,13 +288,10 @@ fn tripwire_scripts_are_never_preverified() {
         time: mature.blocks.last().unwrap().header.time,
         height: mature.tip_height(),
     };
-    // `OP_DUP OP_TRIPSIG OP_EQUAL` holds while the element's OP_CHECKSIG
-    // tripwire has not tripped; `OP_TRUE` always.
-    let untripped = ScriptBuf::from_bytes(vec![0x76, OP_TRIPSIG, 0x87]);
     let plain = ScriptBuf::from_bytes(vec![0x51]);
     let cb2 = mature.blocks[2].txdata[0].compute_txid();
     let mut fund = spend(OutPoint::new(cb2, 0), Witness::new());
-    fund.output = [&untripped, &plain]
+    fund.output = [&either_leaf(), &plain]
         .iter()
         .map(|leaf| TxOut {
             value: Amount::from_sat(100_000_000),
@@ -256,8 +301,7 @@ fn tripwire_scripts_are_never_preverified() {
     let fund_id = fund.compute_txid();
     assert!(chain.connect(&q, &params, &chain.block(vec![fund])));
 
-    let wire = Witness::from_slice(&[vec![1u8; 32], untripped.into_bytes(), vec![0xc1]]);
-    let tripwire_tx = spend(OutPoint::new(fund_id, 0), wire);
+    let tripwire_tx = either_spend(OutPoint::new(fund_id, 0));
     let plain_tx = spend(
         OutPoint::new(fund_id, 1),
         Witness::from_slice(&[plain.into_bytes(), vec![0xc1]]),
@@ -278,7 +322,7 @@ fn tripwire_scripts_are_never_preverified() {
 }
 
 /// The mempool verifies under the tip's tripped tripwires, and when a block
-/// changes them it evicts every OP_TRIPSIG spend.
+/// trips one it evicts every OP_TRIPSIG spend.
 #[test]
 fn the_mempool_follows_the_tips_tripped_lengths() {
     use crate::Admit;
@@ -300,11 +344,9 @@ fn the_mempool_follows_the_tips_tripped_lengths() {
         .push_slice(kp.x_only_public_key().0.serialize())
         .push_opcode(bitcoin::opcodes::all::OP_CHECKSIG)
         .into_script();
-    // Valid while length 32 is not tripped.
-    let untripped = ScriptBuf::from_bytes(vec![0x76, OP_TRIPSIG, 0x87]);
     let cb2 = mature.blocks[2].txdata[0].compute_txid();
     let mut fund = spend(OutPoint::new(cb2, 0), Witness::new());
-    fund.output = [&trip_leaf, &untripped, &untripped, &probe_leaf()]
+    fund.output = [&trip_leaf, &user_leaf(), &user_leaf(), &either_leaf()]
         .iter()
         .map(|leaf| TxOut {
             value: Amount::from_sat(100_000_000),
@@ -321,14 +363,10 @@ fn the_mempool_follows_the_tips_tripped_lengths() {
     )
     .unwrap();
     hub.set_relay_enabled(true);
-    let untripped_spend = |vout| {
-        let w = Witness::from_slice(&[vec![1u8; 32], untripped.to_bytes(), vec![0xc1]]);
-        spend(OutPoint::new(fund_id, vout), w)
-    };
+    let untripped_spend =
+        |vout: u32| user_spend(OutPoint::new(fund_id, vout), &fund.output[vout as usize]);
     let early = untripped_spend(1);
     hub.admit(&early).expect("valid while nothing is tripped");
-    let tripped_only = probe_spend(fund_id, 3, 32);
-    assert!(hub.admit(&tripped_only).is_err(), "32 is not tripped yet");
 
     let mut trip = spend(OutPoint::new(fund_id, 0), Witness::new());
     let sighash = SighashCache::new(&trip)
@@ -350,7 +388,8 @@ fn the_mempool_follows_the_tips_tripped_lengths() {
         !hub.contains(&early.compute_txid()),
         "a trip evicts OP_TRIPSIG spends"
     );
-    hub.admit(&tripped_only).expect("valid once 32 is tripped");
+    hub.admit(&either_spend(OutPoint::new(fund_id, 3)))
+        .expect("an empty signature is valid either way");
     assert!(hub.admit(&untripped_spend(2)).is_err(), "32 is tripped");
 }
 
@@ -379,7 +418,7 @@ fn a_reorg_off_the_trip_untrips_the_length() {
         .into_script();
     let cb2 = mature.blocks[2].txdata[0].compute_txid();
     let mut fund = spend(OutPoint::new(cb2, 0), Witness::new());
-    fund.output = [&trip_leaf, &probe_leaf()]
+    fund.output = [&trip_leaf, &user_leaf()]
         .iter()
         .map(|leaf| TxOut {
             value: Amount::from_sat(100_000_000),
@@ -443,10 +482,8 @@ fn a_reorg_off_the_trip_untrips_the_length() {
         Ok(AcceptOutcome::Accepted { .. })
     ));
     assert_eq!(hub.tip_hash().unwrap(), side.tip);
-    let b = side.block(vec![probe_spend(fund_id, 1, 32)]);
-    assert!(!accept(&mut side, b), "32 is not tripped on this branch");
-    let b = side.block(vec![]);
-    assert!(accept(&mut side, b));
+    let b = side.block(vec![user_spend(OutPoint::new(fund_id, 1), &fund.output[1])]);
+    assert!(accept(&mut side, b), "32 is not tripped on this branch");
     assert_eq!(
         read_trips(hub.query.store.path()).unwrap().len(),
         1,
@@ -465,21 +502,9 @@ fn trip_key() -> (Keypair, ScriptBuf) {
     (kp, leaf)
 }
 
-/// `OP_DUP OP_TRIPSIG OP_EQUAL`: holds while the element's OP_CHECKSIG
-/// tripwire has not tripped.
-fn untripped_leaf() -> ScriptBuf {
-    ScriptBuf::from_bytes(vec![0x76, OP_TRIPSIG, 0x87])
-}
-
-/// Spends output `vout` of `fund` through `leaf` with a 32-byte element.
-fn leaf_spend(fund: Txid, vout: u32, leaf: &ScriptBuf) -> Transaction {
-    let w = Witness::from_slice(&[vec![1u8; 32], leaf.to_bytes(), vec![0xc1]]);
-    spend(OutPoint::new(fund, vout), w)
-}
-
 /// A mature regtest chain and a funding transaction whose outputs are P2MR
-/// outputs of the length-32 tripwire leaf (vout 0), the probe (1, 2) and
-/// [`untripped_leaf`] (3, 4), and the signed spend of vout 0 that trips 32.
+/// outputs of the length-32 tripwire leaf (vout 0), [`either_leaf`] (1, 2)
+/// and [`user_leaf`] (3, 4), and the signed spend of vout 0 that trips 32.
 struct Tripping {
     chain: Chain,
     fund: Transaction,
@@ -498,10 +523,10 @@ impl Tripping {
         let mut fund = spend(OutPoint::new(cb2, 0), Witness::new());
         fund.output = [
             &trip_leaf,
-            &probe_leaf(),
-            &probe_leaf(),
-            &untripped_leaf(),
-            &untripped_leaf(),
+            &either_leaf(),
+            &either_leaf(),
+            &user_leaf(),
+            &user_leaf(),
         ]
         .iter()
         .map(|leaf| TxOut {
@@ -529,14 +554,17 @@ impl Tripping {
         self.fund.compute_txid()
     }
 
-    /// Valid only once length 32 has tripped.
-    fn tripped_only(&self, vout: u32) -> Transaction {
-        probe_spend(self.fund_id(), vout, 32)
+    /// An OP_TRIPSIG spend valid whether or not length 32 has tripped.
+    fn either(&self, vout: u32) -> Transaction {
+        either_spend(OutPoint::new(self.fund_id(), vout))
     }
 
     /// Valid only while length 32 has not tripped.
     fn untripped_only(&self, vout: u32) -> Transaction {
-        leaf_spend(self.fund_id(), vout, &untripped_leaf())
+        user_spend(
+            OutPoint::new(self.fund_id(), vout),
+            &self.fund.output[vout as usize],
+        )
     }
 }
 
@@ -557,9 +585,9 @@ fn a_block_proposal_uses_the_tripped_lengths() {
         let b = t.chain.block(vec![tx]);
         rbitcoin_net::check_block_proposal_with(&q, &params, Milestone::NONE, b.header.time, &b)
     };
-    assert_eq!(propose(t.tripped_only(1)).map(|_| ()), Ok(()));
+    assert_eq!(propose(t.either(1)).map(|_| ()), Ok(()));
     assert!(propose(t.untripped_only(3)).is_err(), "32 is tripped");
-    let b = t.chain.block(vec![t.tripped_only(1)]);
+    let b = t.chain.block(vec![t.either(1)]);
     assert!(t.chain.connect(&q, &params, &b), "confirm agrees");
 }
 
@@ -588,8 +616,8 @@ fn an_unreadable_tripped_set_refuses_tripwire_spends() {
     assert!(t.chain.connect(&q, &params, &trip_block));
     let trip_height = t.chain.height;
     hub.remove_for_block(&[trip_block.txdata[0].compute_txid(), t.trip.compute_txid()]);
-    let held = t.tripped_only(1);
-    hub.admit(&held).expect("valid once 32 is tripped");
+    let held = t.either(1);
+    hub.admit(&held).expect("valid with 32 tripped");
 
     // The next tip's tripped set walks back to the trip block's header.
     let next = t.chain.block(vec![]);
@@ -597,7 +625,7 @@ fn an_unreadable_tripped_set_refuses_tripwire_spends() {
     Query::fail_header_reads_at_height(Some(trip_height));
     hub.remove_for_block(&[next.txdata[0].compute_txid()]);
     let untripped = hub.admit(&t.untripped_only(3));
-    let tripped = hub.admit(&t.tripped_only(2));
+    let tripped = hub.admit(&t.either(2));
     let still_held = hub.contains(&held.compute_txid());
     Query::fail_header_reads_at_height(None);
 
@@ -605,8 +633,7 @@ fn an_unreadable_tripped_set_refuses_tripwire_spends() {
     assert!(untripped.is_err(), "admitted under an unread tripped set");
     assert!(tripped.is_err(), "admitted under an unread tripped set");
     hub.sync_tripwire_tripped();
-    hub.admit(&t.tripped_only(2))
-        .expect("the set reads again: 32 is tripped");
+    hub.admit(&t.either(2)).expect("the set reads again");
 }
 
 /// A pool loaded from disk was verified under tripped tripwires its node may
@@ -631,8 +658,8 @@ fn a_reopened_pool_drops_tripwire_spends() {
     let trip_block = t.chain.block(vec![t.trip.clone()]);
     assert!(t.chain.connect(&q, &params, &trip_block));
     hub.remove_for_block(&[trip_block.txdata[0].compute_txid(), t.trip.compute_txid()]);
-    let held = t.tripped_only(1);
-    hub.admit(&held).expect("valid once 32 is tripped");
+    let held = t.either(1);
+    hub.admit(&held).expect("valid with 32 tripped");
     hub.flush().unwrap();
     drop(hub);
 
@@ -677,12 +704,13 @@ fn leaving_ibd_takes_the_tips_tripped_lengths() {
         !hub.contains(&early.compute_txid()),
         "32 tripped during IBD"
     );
-    hub.admit(&t.tripped_only(1))
-        .expect("valid once 32 is tripped");
+    hub.admit(&t.either(1)).expect("valid with 32 tripped");
+    assert!(hub.admit(&t.untripped_only(4)).is_err(), "32 is tripped");
 }
 
 /// Invalidating the trip block, with no other branch to take, puts its
-/// OP_TRIPSIG spends back under the new tip's tripped tripwires.
+/// OP_TRIPSIG spends back under the new tip's tripped tripwires, and keeps
+/// the pool's: a trip only makes spends fail, so undoing one fails none.
 #[test]
 fn invalidating_the_trip_reaccepts_its_tripwire_spends() {
     use crate::Admit;
@@ -723,8 +751,10 @@ fn invalidating_the_trip_reaccepts_its_tripwire_spends() {
     let mined = t.untripped_only(3);
     let trip_block = t.chain.block(vec![t.trip.clone(), mined.clone()]);
     assert!(accept(&mut t.chain, trip_block.clone()));
+    let held = t.either(1);
+    pool.admit(&held).expect("valid with 32 tripped");
     assert!(
-        pool.admit(&t.tripped_only(1)).is_ok(),
+        pool.admit(&t.untripped_only(4)).is_err(),
         "the pool has 32 tripped"
     );
 
@@ -737,10 +767,14 @@ fn invalidating_the_trip_reaccepts_its_tripwire_spends() {
         pool.contains(&mined.compute_txid()),
         "valid on the new tip, where 32 is not tripped"
     );
+    assert!(
+        pool.contains(&held.compute_txid()),
+        "undoing a trip fails no spend"
+    );
 }
 
 /// An orphan whose parent confirms in the block that trips its length is
-/// promoted under the tripped tripwires that block leaves.
+/// checked under the tripped tripwires that block leaves.
 #[test]
 fn an_orphan_promoted_by_the_trip_block_sees_the_trip() {
     use crate::Admit;
@@ -761,11 +795,11 @@ fn an_orphan_promoted_by_the_trip_block_sees_the_trip() {
     .unwrap();
     hub.set_relay_enabled(true);
 
-    // The parent pays a probe output; its child holds only once 32 is tripped.
-    let mut parent = t.untripped_only(3);
-    parent.output[0].script_pubkey = p2mr(&probe_leaf());
-    let mut child = probe_spend(parent.compute_txid(), 0, 32);
-    child.output[0].value = Amount::from_sat(80_000_000);
+    // The parent pays the user's leaf; its child holds only while 32 is not
+    // tripped.
+    let mut parent = t.either(1);
+    parent.output[0].script_pubkey = p2mr(&user_leaf());
+    let child = user_spend(OutPoint::new(parent.compute_txid(), 0), &parent.output[0]);
     assert!(hub.admit(&child).is_err(), "its parent is missing");
     assert_eq!(hub.orphan_count(), 1);
 
@@ -778,7 +812,7 @@ fn an_orphan_promoted_by_the_trip_block_sees_the_trip() {
         .collect();
     hub.remove_for_block(&mined);
     assert!(
-        hub.contains(&child.compute_txid()),
-        "promoted under the trip its parent's block made"
+        !hub.contains(&child.compute_txid()),
+        "refused under the trip its parent's block made"
     );
 }

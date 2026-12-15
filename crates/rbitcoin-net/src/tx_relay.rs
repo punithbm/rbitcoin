@@ -6587,7 +6587,8 @@ impl MempoolHub {
     }
 
     /// bip-tripwire (draft): give the pool the tip's tripped tripwires, which
-    /// evicts every OP_TRIPSIG or OP_TRIPSHRINCS spend when they changed.
+    /// evicts every OP_TRIPSIG or OP_TRIPSHRINCS spend when one has newly
+    /// tripped.
     pub fn sync_tripwire_tripped(&self) {
         let tripped = self.tip_tripwire_tripped();
         let gone = self.lock_write().set_tripwire_tripped(tripped);

@@ -4540,8 +4540,12 @@ fn maybe_compact_counts_slots_when_dead_bytes_are_under_live_bytes() {
 fn tripwire_spend_verified_under_old_tripped_tripwires_is_refused_at_commit() {
     use bitcoin::hashes::Hash as _;
     use bitcoin::taproot::{LeafVersion, TapLeafHash};
-    // `OP_DUP OP_TRIPSIG OP_EQUAL`: valid while the element's tripwire has not tripped.
-    let leaf = ScriptBuf::from_bytes(vec![0x76, 0xd5, 0x87]);
+    // `<key> OP_TRIPSIG OP_CHECKSIG OP_NOT`: an empty signature spends it,
+    // tripped or not.
+    let mut script = vec![0x20];
+    script.extend_from_slice(&[2u8; 32]);
+    script.extend_from_slice(&[0xd5, 0xac, 0x91]);
+    let leaf = ScriptBuf::from_bytes(script);
     let mut spk = vec![0x52, 0x20];
     spk.extend_from_slice(TapLeafHash::from_script(&leaf, LeafVersion::TapScript).as_byte_array());
     let txout = TxOut {
@@ -4562,7 +4566,7 @@ fn tripwire_spend_verified_under_old_tripped_tripwires_is_refused_at_commit() {
             previous_output: op,
             script_sig: ScriptBuf::new(),
             sequence: Sequence::MAX,
-            witness: Witness::from_slice(&[vec![1u8; 32], leaf.to_bytes(), vec![0xc1]]),
+            witness: Witness::from_slice(&[vec![], leaf.to_bytes(), vec![0xc1]]),
         }],
         output: vec![TxOut {
             value: Amount::from_sat(90_000),
@@ -4575,7 +4579,7 @@ fn tripwire_spend_verified_under_old_tripped_tripwires_is_refused_at_commit() {
     };
     let dir = tmp_dir();
     let mut mp = ActiveMempool::open_or_create(&dir).unwrap();
-    let prep = prepare_waived(&mp, &tx, &utxos, TIP_OK).expect("valid untripped");
+    let prep = prepare_waived(&mp, &tx, &utxos, TIP_OK).expect("valid");
     assert!(mp.set_tripwire_tripped(2).is_empty());
     let err = mp
         .commit_after_script(Arc::new(tx.clone()), prep)
@@ -4585,12 +4589,23 @@ fn tripwire_spend_verified_under_old_tripped_tripwires_is_refused_at_commit() {
         "{err:?}"
     );
 
-    let prep = prepare_waived(&mp, &tx, &utxos, tripped_48).expect("32 is not tripped");
+    let prep = prepare_waived(&mp, &tx, &utxos, tripped_48).expect("valid");
     let r = mp.commit_after_script(Arc::new(tx.clone()), prep).unwrap();
     assert_eq!(mp.set_tripwire_tripped(2), Vec::<Txid>::new(), "unchanged");
     assert_eq!(
         mp.set_tripwire_tripped(1),
         vec![r.txid],
-        "a change evicts it"
+        "a new trip evicts it"
     );
+    let tripped_32 = ChainTipCtx {
+        tripwire_tripped: 1,
+        ..TIP_OK
+    };
+    let prep = prepare_waived(&mp, &tx, &utxos, tripped_32).expect("valid");
+    let r = mp.commit_after_script(Arc::new(tx.clone()), prep).unwrap();
+    assert!(
+        mp.set_tripwire_tripped(0).is_empty(),
+        "undoing a trip fails no spend"
+    );
+    assert!(mp.get_tx(&r.txid).is_some());
 }

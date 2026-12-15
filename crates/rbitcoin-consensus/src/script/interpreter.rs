@@ -1346,6 +1346,21 @@ pub fn eval_script(
                         let top = stack
                             .last_mut()
                             .ok_or_else(|| ConsensusError::Script("stack empty".into()))?;
+                        // The next opcode must be a signature opcode of the same
+                        // family, so the key only ever reaches a signature check
+                        // and a trip can only make a spend fail. The trip opcode is
+                        // one byte, so the next opcode starts right after it.
+                        let checks = if code == OP_TRIPSIG {
+                            [0xac, 0xad, 0xba]
+                        } else {
+                            [OP_CHECKSHRINCS, OP_CHECKSHRINCSVERIFY, OP_CHECKSHRINCSADD]
+                        };
+                        if !bytes
+                            .get(byte_index + 1)
+                            .is_some_and(|next| checks.contains(next))
+                        {
+                            return Err(ConsensusError::Script("TRIP_NOT_CHECKED".into()));
+                        }
                         if ctx.tripped & tripwire_bit(code, top.len()) != 0 {
                             *top = TRIPWIRE_DEAD_KEY.to_vec();
                         }

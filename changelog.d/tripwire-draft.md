@@ -7,7 +7,9 @@ Added
   OP_CHECKSIG*, and SHRINCS for 48-byte keys in OP_CHECKSHRINCS*. OP_TRIPSIG
   replaces the top stack element with `0xdead` when the SIG tripwire of its
   length has tripped; OP_TRIPSHRINCS does so for a 48-byte element when
-  SHRINCS has. A 2-byte key never verifies in OP_CHECKSIG* or
+  SHRINCS has. Each must be followed at once by a signature opcode of its
+  family, or the script fails, so a trip can only make a spend fail. A
+  2-byte key never verifies in OP_CHECKSIG* or
   OP_CHECKSHRINCS*: with an empty signature the opcode fails the check as
   usual, and with any other the script fails.
 - A block trips a tripwire when one of its inputs spends its leaf,
@@ -20,8 +22,9 @@ Added
   (no schema bump). A reorganization needs no undo: a record counts only for
   the descendants of its block.
 - The mempool verifies under the tip's tripped tripwires and, when a block,
-  a reorg or the end of IBD changes them, evicts every spend through a
-  script with either opcode. A pool loaded from disk drops every such
+  a reorg or the end of IBD trips one it was checked without, evicts every
+  spend through a script with either opcode. A reorg that undoes a trip
+  keeps those spends. A pool loaded from disk drops every such
   spend, and while the tripped tripwires cannot be read the pool holds and
   admits none. Block connect always runs the scripts of such a spend, even
   one the mempool holds, and a `getblocktemplate` proposal is checked under

@@ -994,11 +994,15 @@ impl ActiveMempool {
     }
 
     /// bip-tripwire (draft): the tip's tripped tripwires are now `tripped`.
-    /// When they changed, every OP_TRIPSIG or OP_TRIPSHRINCS spend leaves with its
-    /// descendants, as in Core, since it was verified under the old ones.
-    /// Returns the txids removed.
+    /// A trip only makes spends fail. When `tripped` holds one the pool's
+    /// spends were verified without, every OP_TRIPSIG or OP_TRIPSHRINCS spend
+    /// leaves with its descendants, as in Core. Fewer tripped invalidates
+    /// nothing. Returns the txids removed.
     pub fn set_tripwire_tripped(&mut self, tripped: u8) -> Vec<Txid> {
-        if tripped == self.tripwire_tripped {
+        // Leaving TRIPWIRE_UNREAD this way is safe: under it the pool holds no
+        // such spend, and entering it sets a new bit, which evicts them all.
+        if tripped & !self.tripwire_tripped == 0 {
+            self.tripwire_tripped = tripped;
             return Vec::new();
         }
         self.load_tripwire_tripped(tripped)

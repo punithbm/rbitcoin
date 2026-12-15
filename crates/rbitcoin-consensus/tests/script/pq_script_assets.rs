@@ -84,6 +84,10 @@ const ERRORS: &[(&str, &str)] = &[
         "DEAD_KEY_SIG",
     ),
     (
+        "OP_TRIPSIG or OP_TRIPSHRINCS not followed by a signature opcode of its family",
+        "TRIP_NOT_CHECKED",
+    ),
+    (
         "Script failed an OP_CHECKSHRINCSVERIFY operation",
         "CHECKSHRINCSVERIFY",
     ),
