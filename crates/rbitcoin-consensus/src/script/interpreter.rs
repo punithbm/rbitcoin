@@ -71,6 +71,14 @@ pub const SHRINCS_KEY_VERSION: u8 = 0x03;
 /// bip-checkshrincs: the SHRINCS context string of every tapscript signature.
 #[doc(hidden)]
 pub const SHRINCS_CONTEXT: &[u8] = b"bitcoin/tapscript";
+/// surge-pqnet P-521 Schnorr: validation weight of one non-empty signature,
+/// twice a BIP340 sigop for twice the signature bytes. Verifying costs far
+/// more than twice; a draft value.
+#[doc(hidden)]
+pub const P521_VALIDATION_WEIGHT: i64 = 100;
+/// surge-pqnet P-521 Schnorr: the BIP342 `key_version` of its message.
+#[doc(hidden)]
+pub const P521_KEY_VERSION: u8 = 0x04;
 
 /// Legacy / witness-v0 script size cap (BIP16 / BIP141). **Not** applied in tapscript
 /// (BIP342: size only bounded by block weight).
@@ -347,6 +355,15 @@ pub const OP_CHECKSHRINCSVERIFY: u8 = 0xd3;
 #[doc(hidden)]
 pub const OP_CHECKSHRINCSADD: u8 = 0xd4;
 
+/// OP_CHECKSIGP521, OP_CHECKSIGP521VERIFY and OP_CHECKSIGP521ADD (surge-pqnet,
+/// not a BIP): OP_SUCCESS213..215 wherever CHECKSHRINCS is off.
+#[doc(hidden)]
+pub const OP_CHECKSIGP521: u8 = 0xd5;
+#[doc(hidden)]
+pub const OP_CHECKSIGP521VERIFY: u8 = 0xd6;
+#[doc(hidden)]
+pub const OP_CHECKSIGP521ADD: u8 = 0xd7;
+
 /// A SHRINCS key in tapscript: version byte `0x00`, then the 48-byte key.
 #[doc(hidden)]
 pub const SHRINCS_TAPSCRIPT_PUBKEY_SIZE: usize = 49;
@@ -402,6 +419,9 @@ pub fn tapscript_scan(script: &Script, checkshrincs: bool) -> TapscriptScan {
             }
             OP_CHECKSHRINCS..=OP_CHECKSHRINCSADD if checkshrincs => {
                 large_elements = true;
+                i += 1;
+            }
+            OP_CHECKSIGP521..=OP_CHECKSIGP521ADD if checkshrincs => {
                 i += 1;
             }
             _ => {
@@ -1251,6 +1271,21 @@ pub fn eval_script(
                     {
                         op_sigadd(stack, altstack.len(), ctx, shrincs_sig_result)?;
                     }
+                    OP_CHECKSIGP521 | OP_CHECKSIGP521VERIFY
+                        if ctx.sig_version == SigVersion::TapScript && ctx.checkshrincs =>
+                    {
+                        let pubkey = pop(stack)?;
+                        let sig = pop(stack)?;
+                        let result = p521_sig_result(&sig, &pubkey, ctx)?;
+                        let verify =
+                            (code == OP_CHECKSIGP521VERIFY).then_some("CHECKSIGP521VERIFY");
+                        push_sig_result(stack, altstack.len(), result, verify)?;
+                    }
+                    OP_CHECKSIGP521ADD
+                        if ctx.sig_version == SigVersion::TapScript && ctx.checkshrincs =>
+                    {
+                        op_sigadd(stack, altstack.len(), ctx, p521_sig_result)?;
+                    }
                     _ => {
                         // OP_SUCCESS returned before this loop. Disabled opcodes
                         // already returned above.
@@ -1401,6 +1436,49 @@ fn copy(v: &[u8]) -> Result<Vec<u8>, ConsensusError> {
 /// bip-checkshrincs OP_CHECKSHRINCS*: a 49-byte key, the version byte and
 /// then the key. A non-empty signature costs 500 of the validation weight.
 /// An unknown version passes, as an unknown key type in OP_CHECKSIG*.
+/// surge-pqnet OP_CHECKSIGP521*: a 66-byte x-only P-521 key, a 132-byte
+/// signature with an optional hash type byte (`crate::p521schnorr`). Any
+/// other key size fails: there is no unknown-key-type upgrade path here.
+#[doc(hidden)]
+pub fn p521_sig_result(
+    sig: &[u8],
+    pubkey: &[u8],
+    ctx: &EvalContext<'_>,
+) -> Result<TapSigResult, ConsensusError> {
+    use crate::p521schnorr::{ELEMENT_SIZE, SIGNATURE_SIZE};
+    if pubkey.len() != ELEMENT_SIZE {
+        return Err(ConsensusError::Script("P521_PUBKEY_SIZE".into()));
+    }
+    if sig.is_empty() {
+        return Ok(TapSigResult::EmptySig);
+    }
+    let left = ctx.validation_weight_left.get() - P521_VALIDATION_WEIGHT;
+    ctx.validation_weight_left.set(left);
+    if left < 0 {
+        return Err(ConsensusError::Script("tapscript validation weight".into()));
+    }
+    let (body, hash_type) = match sig.len() {
+        SIGNATURE_SIZE => (sig, bitcoin::sighash::TapSighashType::Default),
+        n if n == SIGNATURE_SIZE + 1 => {
+            let ty = bitcoin::sighash::TapSighashType::from_consensus_u8(sig[SIGNATURE_SIZE])
+                .ok()
+                .filter(|&ty| ty != bitcoin::sighash::TapSighashType::Default)
+                .ok_or_else(|| ConsensusError::Script("P521_SIG_HASHTYPE".into()))?;
+            (&sig[..SIGNATURE_SIZE], ty)
+        }
+        _ => return Err(ConsensusError::Script("P521_SIG_SIZE".into())),
+    };
+    let exec = ctx.tapscript.as_ref().ok_or_else(|| {
+        ConsensusError::Script("invariant: tapscript spend without tapleaf hash".into())
+    })?;
+    let sighash = exec
+        .signature_hash(hash_type, ctx.codeseparator_pos.get(), P521_KEY_VERSION)
+        .map_err(|_| ConsensusError::Script("P521_SIG_HASHTYPE".into()))?;
+    crate::p521schnorr::verify(pubkey, &sighash, body)
+        .map_err(|_| ConsensusError::Script("P521_SIG".into()))?;
+    Ok(TapSigResult::Valid)
+}
+
 #[doc(hidden)]
 pub fn shrincs_sig_result(
     sig: &[u8],

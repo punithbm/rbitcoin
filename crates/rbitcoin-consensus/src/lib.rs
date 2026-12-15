@@ -11,6 +11,8 @@ pub mod id_map;
 #[doc(hidden)]
 pub mod milestone;
 #[doc(hidden)]
+pub mod p521schnorr;
+#[doc(hidden)]
 pub mod params;
 pub mod policy;
 #[doc(hidden)]

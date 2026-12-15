@@ -1076,7 +1076,24 @@ fn tapscript_scan_checkshrincs_opcodes() {
         }
     );
     assert_eq!(
-        tapscript_scan(Script::from_bytes(&[0xd2, 0xd5]), true),
+        tapscript_scan(Script::from_bytes(&[0xd2, 0xd8]), true),
         TapscriptScan::OpSuccess
     );
+}
+
+/// surge-pqnet: OP_CHECKSIGP521* (0xd5..=0xd7) are opcodes with the same
+/// switch, without large elements; OP_SUCCESSx without it.
+#[test]
+fn tapscript_scan_checksigp521_opcodes() {
+    for op in 0xd5..=0xd7u8 {
+        let leaf = [op];
+        let script = Script::from_bytes(&leaf);
+        assert_eq!(tapscript_scan(script, false), TapscriptScan::OpSuccess);
+        assert_eq!(
+            tapscript_scan(script, true),
+            TapscriptScan::Run {
+                large_elements: false
+            }
+        );
+    }
 }
