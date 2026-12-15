@@ -95,6 +95,18 @@ const BK511_VALIDATION_WEIGHT: i64 = 195;
 const BK383_KEY_VERSION: u8 = 0x01;
 /// bip-bk-tapscript: the BIP342 `key_version` of a bk511 signature message.
 const BK511_KEY_VERSION: u8 = 0x02;
+/// surge-pqnet (not a BIP): a 66-byte key in OP_CHECKSIG* is a P-521
+/// Schnorr key (`crate::p521schnorr`), active with the bk key draft. 66 bytes
+/// is an unknown key type under BIP342 and bip-bk-tapscript, so this uses the
+/// same upgrade hook as bk keys and needs no opcodes of its own.
+const P521_PUBKEY_LEN: usize = crate::p521schnorr::ELEMENT_SIZE;
+/// surge-pqnet: weight of a P-521 check, at the bip-bk-tapscript rule (2)
+/// ceiling: 132-byte signature + 1 length byte + 67-byte key push + opcode.
+/// Verification measures far above 50x this weight's share of a BIP340
+/// check, so it undercharges; acceptable only on a test chain.
+const P521_VALIDATION_WEIGHT: i64 = 201;
+/// surge-pqnet: the BIP342 `key_version` of a P-521 signature message.
+const P521_KEY_VERSION: u8 = 0x04;
 
 /// Legacy / witness-v0 script size cap (BIP16 / BIP141). **Not** applied in tapscript
 /// (BIP342: size only bounded by block weight).
@@ -1615,7 +1627,12 @@ fn bk_sig_check(
             ConsensusError::Script(_) => ConsensusError::Script("BK_SIG_HASHTYPE".into()),
             e => e,
         })?;
-    if !rbitcoin_bkcurves::verify(body, pubkey, &sighash[..]) {
+    let ok = if pubkey.len() == P521_PUBKEY_LEN {
+        crate::p521schnorr::verify(pubkey, &sighash[..], body).is_ok()
+    } else {
+        rbitcoin_bkcurves::verify(body, pubkey, &sighash[..])
+    };
+    if !ok {
         return Err(ConsensusError::Script("BK_SIG".into()));
     }
     Ok(())
@@ -1650,6 +1667,7 @@ pub fn tapscript_sig_result(
     let bk = match pubkey.len() {
         BK383_PUBKEY_LEN if ctx.bkcurves => Some((BK383_VALIDATION_WEIGHT, BK383_KEY_VERSION)),
         BK511_PUBKEY_LEN if ctx.bkcurves => Some((BK511_VALIDATION_WEIGHT, BK511_KEY_VERSION)),
+        P521_PUBKEY_LEN if ctx.bkcurves => Some((P521_VALIDATION_WEIGHT, P521_KEY_VERSION)),
         _ => None,
     };
     if !sig.is_empty() {

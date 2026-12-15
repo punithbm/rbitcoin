@@ -68,3 +68,6 @@ fn bk_verify_refuses_mismatched_sizes() {
     uncompressed.resize(97, 0);
     assert!(!verify(&sig, &uncompressed, &msg));
 }
+
+// surge-pqnet: cb-mpc threshold signatures.
+mod cbmpc_threshold;

@@ -26,6 +26,8 @@ mutants = ["dep:mutants"]
 rbitcoin-primitives = { workspace = true }
 # bk383 / bk511 Schnorr (bip-bk-tapscript draft): libbkcurves, vendored C.
 rbitcoin-bkcurves = { workspace = true }
+# surge-pqnet: P-521 Schnorr keys in tapscript (66-byte keys, our encoding).
+p521 = { version = "0.13", default-features = false, features = ["arithmetic", "std"] }
 arc-swap = { workspace = true }
 bitcoin = { workspace = true }
 bitcoin_hashes = { workspace = true }
